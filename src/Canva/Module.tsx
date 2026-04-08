@@ -1,24 +1,20 @@
-import { useRef, useEffect, useMemo } from 'react';
-import { useGLTF, TransformControls } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
+import { useMemo, useEffect, useState } from 'react';
+import { useGLTF, Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { findBestSnap, alignToSnap } from '../snap/utils';
 
 interface ModuleProps {
-  id: string;
   url: string;
-  initialPosition: [number, number, number];
   groupRef: React.RefObject<THREE.Group | null>;
-  otherRefs: React.RefObject<THREE.Group | null>[];
-  isSelected: boolean;
-  onSelect: () => void;
+  initialPosition: [number, number, number];
+  isInGroup: boolean;
+  onClick: () => void;
+  onUnlink: () => void;
 }
 
-export default function Module({ url, initialPosition, groupRef, otherRefs, isSelected, onSelect }: ModuleProps) {
+export default function Module({ url, groupRef, initialPosition, isInGroup, onClick, onUnlink }: ModuleProps) {
   const { scene } = useGLTF(url);
   const cloned = useMemo(() => scene.clone(true), [scene]);
-  const tcRef = useRef<any>(null);
-  const { controls } = useThree();
+  const [hovered, setHovered] = useState(false);
 
   useEffect(() => {
     if (groupRef.current) {
@@ -27,39 +23,37 @@ export default function Module({ url, initialPosition, groupRef, otherRefs, isSe
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    const tc = tcRef.current;
-    if (!tc || !isSelected) return;
-
-    const handleDraggingChanged = (e: { value: boolean }) => {
-      if (controls) (controls as any).enabled = !e.value;
-
-      // On release: check for snap
-      if (!e.value) {
-        if (!groupRef.current) return;
-        const others = otherRefs
-          .map((r) => r.current)
-          .filter((r): r is THREE.Group => r !== null);
-        const match = findBestSnap(groupRef.current, others, 1.2);
-        if (match) alignToSnap(groupRef.current, match);
-      }
-    };
-
-    tc.addEventListener('dragging-changed', handleDraggingChanged);
-    return () => tc.removeEventListener('dragging-changed', handleDraggingChanged);
-  }, [controls, otherRefs, groupRef, isSelected]);
-
   return (
-    <>
-      <group
-        ref={groupRef}
-        onClick={(e) => { e.stopPropagation(); onSelect(); }}
-      >
-        <primitive object={cloned} />
-      </group>
-      {isSelected && groupRef.current && (
-        <TransformControls ref={tcRef} object={groupRef.current} />
+    <group
+      ref={groupRef}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      onPointerOver={(e) => { e.stopPropagation(); setHovered(true); }}
+      onPointerOut={() => setHovered(false)}
+    >
+      <primitive object={cloned} />
+      {hovered && isInGroup && (
+        <Html center position={[0, 1.2, 0]} style={{ pointerEvents: 'none' }}>
+          <button
+            style={{
+              pointerEvents: 'all',
+              background: '#ff4444',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 6,
+              padding: '4px 10px',
+              cursor: 'pointer',
+              fontSize: 13,
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); onUnlink(); }}
+          >
+            Unlink
+          </button>
+        </Html>
       )}
-    </>
+    </group>
   );
 }
